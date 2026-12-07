@@ -1,0 +1,32 @@
+[project]
+name = "sql-agent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.163.2",
+    "langchain>=1.5.0",
+    "langchain-google-genai>=4.5.0",
+    "langgraph>=1.2.22",
+    "pwdlib[argon2]>=0.4.2",
+    "pydantic>=2.14.3",
+    "pyjwt>=2.15.1",
+    "python-dotenv>=1.2.4",
+    "python-jose>=3.5.0",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.9",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+sql-agent = "sql_agent:main"
+
+[build-system]
+requires = ["uv_build>=0.12.21,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "locust>=2.47.0",
+]

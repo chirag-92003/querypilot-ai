@@ -1,0 +1,27 @@
+<div class="login-wrapper">
+    <form class="login-card" [formGroup]="form" (ngSubmit)="onSubmit()">
+        <h2>Sign in</h2>
+
+        <label for="email">Email</label>
+        <input id="email" type="email" formControlName="email" autocomplete="email" />
+        @if (form.controls.email.touched && form.controls.email.invalid) {
+        <small class="field-error">Enter a valid email</small>
+        }
+
+        <label for="password">Password</label>
+        <input id="password" type="password" formControlName="password" autocomplete="current-password" />
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+        <small class="field-error">Password is required</small>
+        }
+
+        @if (error()) {
+        <div class="error" role="alert">{{ error() }}</div>
+        }
+
+        <button type="submit" [disabled]="loading()">
+            {{ loading() ? 'Signing in...' : 'Sign in' }}
+        </button>
+
+        <p class="switch">No account? <a routerLink="/register">Register</a></p>
+    </form>
+</div>

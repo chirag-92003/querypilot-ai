@@ -1,0 +1,47 @@
+<div class="chat-page">
+    <header class="chat-header">
+        <app-navbar title="SQL Agent" />
+    </header>
+
+    <div class="messages" #messagesBox aria-live="polite">
+        @if (messages().length === 0) {
+        <p class="empty">Ask something like "show my details" or "list my team".</p>
+        }
+
+        @for (m of messages(); track $index) {
+        <div class="message" [class.user]="m.from === 'user'" [class.agent]="m.from === 'agent'"
+            [class.error]="m.error">
+            @if (m.steps?.length) {
+            <details class="steps">
+                <summary>{{ m.steps!.length }} agent step(s)</summary>
+                @for (s of m.steps; track $index) {
+                <div class="step">
+                    @if (s.type === 'tool_call') {
+                    <strong>🔧 Called {{ s.tool }}</strong>
+                    <pre>{{ s.args | json }}</pre>
+                    } @else {
+                    <strong>📄 Tool result</strong>
+                    <pre>{{ s.content }}</pre>
+                    }
+                </div>
+                }
+            </details>
+            }
+            <div class="text">{{ m.text }}</div>
+        </div>
+        }
+
+        @if (loading()) {
+        <div class="message agent thinking">Thinking...</div>
+        }
+    </div>
+
+    <div class="input-bar">
+        <textarea [formControl]="prompt" (keydown)="onKeydown($event)" rows="2"
+            placeholder="Type your question... (Enter to send, Shift+Enter for new line)"
+            aria-label="Message"></textarea>
+        <button type="button" (click)="send()" [disabled]="loading() || !prompt.value.trim()">
+            Send
+        </button>
+    </div>
+</div>

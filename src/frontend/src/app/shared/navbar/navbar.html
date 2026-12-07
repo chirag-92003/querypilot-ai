@@ -1,0 +1,9 @@
+<header class="navbar">
+  <h1>{{ title() }}</h1>
+  <div class="right">
+    @if (role) {
+      <span class="role-badge">{{ role }}</span>
+    }
+    <button type="button" class="logout" (click)="logout()">Logout</button>
+  </div>
+</header>

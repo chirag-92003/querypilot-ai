@@ -1,0 +1,78 @@
+<div class="admin-page">
+  <header class="admin-header">
+    <app-navbar title="Admin" />
+  </header>
+
+  <main class="content">
+    <div class="toolbar">
+      <h2>Users</h2>
+      <button type="button" class="link-btn" (click)="load()" [disabled]="loading()">Refresh</button>
+    </div>
+
+    @if (loading()) {
+      <p class="muted">Loading users...</p>
+    } @else if (users().length === 0) {
+      <p class="muted">No users found.</p>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Access role</th>
+              <th>Job role (managers only)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of users(); track u.id) {
+              @let isMe = u.id === myId;
+              @let busy = savingId() === u.id;
+              <tr>
+                <td>{{ u.id }}</td>
+                <td>
+                  {{ u.name }}
+                  @if (isMe) { <span class="you">(you)</span> }
+                </td>
+                <td>{{ u.email }}</td>
+
+                <td>
+                  <div class="cell-edit">
+                    <select #roleSel [disabled]="isMe || busy" [attr.aria-label]="'Access role for ' + u.name">
+                      @for (r of roles; track r) {
+                        <option [value]="r" [selected]="r === u.access_role">{{ r }}</option>
+                      }
+                    </select>
+                    <button type="button" (click)="saveRole(u, roleSel.value)" [disabled]="isMe || busy">
+                      Save
+                    </button>
+                  </div>
+                </td>
+
+                <td>
+                  @if (u.access_role === 'manager' && u.employee_id !== null) {
+                    <div class="cell-edit">
+                      <input
+                        #jobInput
+                        type="text"
+                        [value]="u.job_role ?? ''"
+                        [disabled]="isMe || busy"
+                        [attr.aria-label]="'Job role for ' + u.name"
+                      />
+                      <button type="button" (click)="saveJobRole(u, jobInput.value)" [disabled]="isMe || busy">
+                        Save
+                      </button>
+                    </div>
+                  } @else {
+                    <span class="muted">{{ u.job_role ?? '—' }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </main>
+</div>

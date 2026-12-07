@@ -1,0 +1,19 @@
+/* You can add global styles to this file, and also import other style files */
+.snack-error .mat-mdc-snackbar-surface {
+  background-color: #d93025 !important;
+}
+.snack-success .mat-mdc-snackbar-surface {
+  background-color: #1e8e3e !important;
+}
+.snack-info .mat-mdc-snackbar-surface {
+  background-color: #4a6cf7 !important;
+}
+
+.snack-error .mat-mdc-snack-bar-label,
+.snack-success .mat-mdc-snack-bar-label,
+.snack-info .mat-mdc-snack-bar-label,
+.snack-error .mat-mdc-button,
+.snack-success .mat-mdc-button,
+.snack-info .mat-mdc-button {
+  color: #fff !important;
+}
