@@ -5,9 +5,11 @@
 
 QueryPilot is a full-stack agentic AI application that enables users to interact with enterprise relational databases using natural language.
 
-The platform eliminates the need for users to manually write SQL queries by providing an intelligent conversational interface for retrieving information and performing controlled database operations.
+The platform eliminates the need for non-technical users to manually write SQL queries by providing an intelligent conversational interface for retrieving information and performing controlled database operations.
 
-QueryPilot combines LLM-powered tool calling, role-based access control, human-in-the-loop approval, asynchronous database operations, and conversation state management to enable secure and controlled enterprise data management.
+QueryPilot combines LangChain agents, LLM-powered tool calling, role-based access control, human-in-the-loop approval, asynchronous database operations, and conversation state management to enable secure and controlled enterprise data management.
+
+The current implementation focuses on employee, department, and project management, with an architecture designed to support additional business domains.
 
 ---
 
@@ -16,12 +18,12 @@ QueryPilot combines LLM-powered tool calling, role-based access control, human-i
 ### Agentic AI
 
 - Natural language interaction with relational databases.
-- LLM-powered tool selection and execution.
+- LLM-powered reasoning and tool selection using LangChain.
 - Dedicated tools for specific business operations.
 - Context-aware conversations.
 - Multi-step agent execution.
-- Agent recursion limits to prevent excessive execution.
-- Structured tool execution results.
+- Agent recursion limits to control excessive execution.
+- Runtime context injection into agent tools.
 - Natural language responses based on database results.
 
 ### Employee Management
@@ -30,7 +32,8 @@ QueryPilot combines LLM-powered tool calling, role-based access control, human-i
 - View team members with optional role filtering.
 - Search employees by name.
 - Retrieve reporting manager details.
-- Add and update employee records.
+- Add new employee records.
+- Update employee names and roles.
 - Assign employees to departments.
 - Assign employees to projects.
 - Retrieve employees assigned to projects.
@@ -58,21 +61,22 @@ QueryPilot combines LLM-powered tool calling, role-based access control, human-i
 
 ### Human-in-the-Loop (HITL)
 
+- Human-in-the-loop middleware using LangChain.
 - Interrupt agent execution before designated sensitive operations.
 - Display pending SQL queries for user review.
 - Approve or reject requested modifications.
 - Resume agent execution using interrupt identifiers.
-- Retrieve interrupted execution state from LangGraph checkpoints.
+- Retrieve interrupted execution state from saved checkpoints.
 - Prevent rejected operations from being automatically retried.
-- Prevent duplicate approval submissions through the frontend.
 
 ### Conversation and State Management
 
 - User-specific conversation threads.
-- LangGraph checkpoint-based state management.
-- In-memory checkpoint storage.
+- Checkpoint-based agent state management.
+- In-memory checkpoint storage using InMemorySaver.
 - Database-backed conversation history.
 - Context-aware follow-up requests.
+- Conversation history retrieval when checkpoints are unavailable.
 - Per-user asynchronous execution locks.
 - Concurrent request processing across different users.
 
@@ -99,13 +103,14 @@ QueryPilot combines LLM-powered tool calling, role-based access control, human-i
 | Reactive Programming | RxJS, Angular Signals |
 | Backend | Python, FastAPI |
 | AI Framework | LangChain |
-| Agent Orchestration | LangGraph |
+| Agent Orchestration | LangChain Agents |
+| Human-in-the-Loop | LangChain HITL Middleware |
 | Database | PostgreSQL |
-| ORM | SQLAlchemy |
+| ORM | Async SQLAlchemy |
 | Database Driver | AsyncPG |
 | Database Migrations | Alembic |
 | Authentication | JWT, OAuth2 |
-| State Management | LangGraph InMemorySaver |
+| State Management | InMemorySaver |
 | Concurrency | AsyncIO |
 | API Communication | REST API |
 | Version Control | Git, GitHub |
@@ -123,10 +128,10 @@ flowchart TD
     AUTH --> SERVICE[Agent Service Layer]
 
     SERVICE --> LOCK[Per-User AsyncIO Lock]
-    LOCK --> AGENT[LangGraph AI Agent]
+    LOCK --> AGENT[LangChain AI Agent]
 
     AGENT <--> LLM[Large Language Model]
-    AGENT <--> STATE[Checkpoint State Management]
+    AGENT <--> STATE[Agent Checkpoint Storage]
 
     AGENT --> ROUTER{Tool Selection}
 
@@ -136,11 +141,14 @@ flowchart TD
     WRITE --> HITL{Approval Required?}
 
     HITL -->|Yes| INTERRUPT[Save State and Interrupt]
-    INTERRUPT --> UI
+    INTERRUPT --> APPROVAL[User Approval Interface]
 
-    UI -->|Approval Decision| API
+    APPROVAL -->|Approve| RESUME[Resume Agent Execution]
+    APPROVAL -->|Reject| REJECT[Reject Operation]
 
-    HITL -->|No| VALIDATE[Backend Validation]
+    RESUME --> VALIDATE[Backend Validation]
+    HITL -->|No| VALIDATE
+
     READ --> VALIDATE
 
     VALIDATE --> ORM[Async SQLAlchemy]
@@ -148,6 +156,8 @@ flowchart TD
 
     DB --> RESULT[Tool Result]
     RESULT --> AGENT
+
+    REJECT --> AGENT
 
     AGENT --> RESPONSE[Agent Response]
     RESPONSE --> UI
@@ -160,21 +170,24 @@ flowchart TD
 1. The user submits a natural language request.
 2. The Angular frontend sends the request to the FastAPI backend.
 3. The backend authenticates the user and retrieves their access context.
-4. A per-user asynchronous lock prevents overlapping agent executions.
+4. A per-user asynchronous lock prevents overlapping agent executions within the same application process.
 5. The agent retrieves the existing conversation state.
-6. The LLM processes the request and selects the appropriate tools.
-7. If approval is required, execution is interrupted and the checkpoint is preserved.
-8. The user reviews and approves or rejects the requested operation.
-9. The agent resumes execution using the saved checkpoint.
-10. The selected tools perform backend authorization and input validation.
-11. Authorized database operations are executed using asynchronous SQLAlchemy.
-12. Tool results are returned to the agent.
-13. The agent generates a natural language response.
-14. The frontend displays the response and execution steps.
+6. The LangChain agent processes the request using the LLM.
+7. The LLM selects the appropriate business-specific tools.
+8. If approval is required, execution is interrupted and the checkpoint is preserved.
+9. The user reviews and approves or rejects the requested operation.
+10. The agent resumes execution using the saved checkpoint.
+11. The selected tools perform backend authorization and input validation.
+12. Authorized database operations are executed using asynchronous SQLAlchemy.
+13. Tool results are returned to the agent.
+14. The agent generates a natural language response.
+15. The frontend displays the response and execution steps.
 
 ---
 
 ## Available Agent Tools
+
+QueryPilot uses dedicated tools for specific business requirements rather than relying entirely on unrestricted SQL generation.
 
 ### Employee Tools
 
@@ -206,22 +219,34 @@ flowchart TD
 
 Tool execution depends on the authenticated user's permissions and applicable business rules.
 
+### Benefits of Business-Specific Tools
+
+- Reduce unrestricted SQL generation.
+- Provide clearly defined tool parameters.
+- Reduce ambiguity during tool selection.
+- Enforce business rules at the backend level.
+- Restrict operations to supported functionality.
+- Improve maintainability and extensibility.
+- Separate LLM reasoning from database execution.
+
 ---
 
-## Human-in-the-Loop Workflow
+## Human-in-the-Loop (HITL)
 
-QueryPilot incorporates human oversight into designated sensitive database operations.
+QueryPilot incorporates human oversight into designated sensitive database operations using LangChain's human-in-the-loop middleware.
 
-Instead of immediately executing an operation that requires approval, the agent interrupts its execution and returns the operation details to the frontend.
+Instead of immediately executing an operation that requires approval, the agent interrupts its execution and returns the pending operation details to the frontend.
 
-The user can review the requested operation and explicitly approve or reject it.
+The user can review the operation and explicitly approve or reject it.
+
+### Approval Workflow
 
 ```mermaid
 sequenceDiagram
     participant U as User
     participant F as Angular Frontend
     participant B as FastAPI Backend
-    participant A as LangGraph Agent
+    participant A as LangChain Agent
     participant D as PostgreSQL
 
     U->>F: Update employee role
@@ -256,11 +281,14 @@ sequenceDiagram
 ### Approval Mechanism
 
 - Each pending interruption is associated with an interrupt identifier.
-- The frontend submits only the interrupt identifier and approval decision.
-- The backend retrieves the original operation from the saved checkpoint.
-- The frontend cannot replace the original SQL query during approval.
+- The frontend submits the interrupt identifier and approval decision.
+- The backend validates the pending interruption.
+- The original operation is retrieved from the saved checkpoint.
+- The frontend cannot replace the original SQL query through the approval request.
 - Backend authorization and validation still apply after approval.
 - Rejected operations must not be automatically retried or bypassed.
+
+Not every database modification requires human approval. Business-specific tools can execute directly when their operations are permitted by the applicable authorization and validation rules.
 
 Approval authorizes an execution attempt. It does not guarantee that the database operation succeeds.
 
@@ -268,7 +296,9 @@ Approval authorizes an execution attempt. It does not guarantee that the databas
 
 ## Database Design
 
-The application manages the following core entities:
+QueryPilot uses PostgreSQL as its relational database and SQLAlchemy for asynchronous database interactions.
+
+### Core Entities
 
 | Entity | Description |
 |--------|-------------|
@@ -313,12 +343,15 @@ erDiagram
 
 QueryPilot follows a layered security approach in which the LLM is not treated as a trusted authorization authority.
 
+Authentication, authorization, business rule validation, and database execution are handled by the backend.
+
 ```mermaid
 flowchart TD
     A[User Request] --> B[JWT Authentication]
     B --> C[Role-Based Authorization]
     C --> D[Authenticated Agent Context]
-    D --> E[LLM Tool Selection]
+    D --> E[LangChain Tool Selection]
+
     E --> F{Approval Required?}
 
     F -->|Yes| G[Human Approval]
@@ -332,6 +365,35 @@ flowchart TD
     J --> K[Database Operation]
     K --> L[Database Constraints]
 ```
+
+### Authentication
+
+- JWT-based authentication.
+- OAuth2 bearer token authentication.
+- Access token validation.
+- Token expiration handling.
+- Unauthorized request rejection.
+
+### Role-Based Access Control
+
+The application supports three access roles:
+
+| Role | Description |
+|------|-------------|
+| Admin | Administrative operations and user access management |
+| Manager | Employee and team management operations within the permitted scope |
+| Employee | Access to permitted personal and organizational information |
+
+### Runtime Context Injection
+
+Authenticated user information is passed to agent tools through LangChain's runtime context.
+
+The context contains information such as:
+
+- Authenticated user ID.
+- Application access role.
+
+This allows tools to enforce authorization without relying on the LLM to generate or determine the user's identity.
 
 ### Security Principles
 
@@ -377,13 +439,17 @@ flowchart LR
 - Serialize chat and approval-resume requests for the same user.
 - Support asynchronous database and LLM operations.
 
+### Limitations
+
+AsyncIO locks are local to the application process and do not coordinate execution across multiple backend workers.
+
 Multi-process deployments require shared checkpoint storage and cross-process coordination.
 
 ---
 
 ## Conversation State Management
 
-QueryPilot uses LangGraph checkpointing to maintain agent execution state.
+QueryPilot uses checkpoint-based state management to maintain agent execution state.
 
 Each user is associated with a dedicated conversation thread identified by their authenticated user ID.
 
@@ -397,9 +463,48 @@ Each user is associated with a dedicated conversation thread identified by their
 - Preservation of interrupted agent execution.
 - Resumption of pending human approval requests.
 
-When no checkpoint is available, previously stored conversation history can be retrieved from the database.
+### Conversation History Retrieval
 
-In-memory checkpoints are lost when the backend process restarts. Persistent checkpoint storage is planned as a future enhancement.
+When an existing checkpoint is available, the agent uses its saved conversation state and processes the new user message.
+
+When no checkpoint is available, previously stored conversation history can be retrieved from PostgreSQL.
+
+```mermaid
+flowchart TD
+    A[New User Message] --> B[Retrieve Agent Checkpoint]
+    B --> C{Checkpoint Available?}
+
+    C -->|Yes| D[Use Existing Conversation State]
+    C -->|No| E[Retrieve Chat History from PostgreSQL]
+
+    D --> F[Process New Message]
+    E --> F
+
+    F --> G[LangChain Agent]
+    G --> H[Generate Response]
+    H --> I[Store Conversation History]
+```
+
+In-memory checkpoints are lost when the backend process restarts. Database-backed chat history preserves previous conversations but cannot independently restore interrupted execution state.
+
+Persistent checkpoint storage is planned as a future enhancement.
+
+---
+
+## Pagination and Context Management
+
+Database listing operations use pagination to limit the number of records retrieved during individual tool calls.
+
+Pagination helps reduce:
+
+- Large database responses.
+- Unnecessary LLM context consumption.
+- Token usage.
+- Excessive response sizes.
+
+The agent can retrieve additional pages based on the user's request.
+
+Agent recursion limits are used to control excessive execution and reduce the risk of unbounded agent loops.
 
 ---
 
@@ -418,7 +523,8 @@ Find the employee named Rahul.
 
 Show all developers in my team.
 
-Add an employee named Rahul with the role Developer.
+Add an employee named Rahul with the email
+rahul@example.com and the role Developer.
 
 Update Rahul's role to Senior Developer.
 ```
@@ -434,7 +540,8 @@ Find the Cloud Migration project.
 
 Assign Rahul to the Cloud Migration project.
 
-Show employees assigned to the Enterprise Resource Planning project.
+Show employees assigned to the Enterprise
+Resource Planning project.
 ```
 
 ### Department Operations
@@ -452,11 +559,11 @@ Assign Rahul to the Finance department.
 ```text
 Find Rahul and show his employee details.
 
-Assign Rahul to the IT department and then assign him
-to the Cloud Migration project.
+Assign Rahul to the IT department and then
+assign him to the Cloud Migration project.
 
-Find the Cloud Migration project and list the employees
-assigned to it.
+Find the Cloud Migration project and list
+the employees assigned to it.
 ```
 
 The agent resolves the required identifiers using the available tools before attempting the requested operations.
@@ -476,7 +583,8 @@ Ensure the following are installed:
 - npm
 - PostgreSQL
 - Git
-- Access to a supported LLM provider
+
+Access to a supported LLM provider is also required.
 
 ### Clone the Repository
 
@@ -542,7 +650,7 @@ SECRET_KEY=your_secure_secret_key
 ALGORITHM=HS256
 ```
 
-Configure the LLM provider credentials and model settings according to the backend configuration.
+Configure the required LLM provider credentials and model settings according to the backend configuration.
 
 Environment variable names must match those used by the application.
 
@@ -564,7 +672,7 @@ Ensure the database connection URL contains the correct database name, username,
 alembic upgrade head
 ```
 
-Initialize any required seed data and user accounts according to the backend configuration.
+Initialize the required seed data and user accounts according to the backend configuration.
 
 ### 8. Start the Backend
 
@@ -681,7 +789,7 @@ Supported decisions:
 - `approve`
 - `reject`
 
-The original operation is retrieved from the saved LangGraph checkpoint.
+The original operation is retrieved from the saved agent checkpoint.
 
 ### Authentication
 
@@ -717,7 +825,6 @@ The Angular frontend provides a conversational interface for interacting with th
 - Pending approval indicators.
 - Approval and rejection status indicators.
 - Disabled chat input while an approval is pending.
-- Unconfirmed status handling for failed approval requests.
 
 The approval interface allows users to review designated sensitive operations before execution.
 
@@ -727,16 +834,16 @@ The approval interface allows users to review designated sensitive operations be
 
 | Decision | Reason |
 |----------|--------|
+| LangChain Agents | Enable LLM-powered reasoning, tool selection, and execution |
 | Business-specific tools | Reduce unrestricted SQL generation and improve execution control |
-| LangChain | Simplify LLM integration and tool calling |
-| LangGraph | Support stateful agent execution and interruption handling |
-| Human-in-the-loop | Provide human oversight of designated sensitive operations |
+| Human-in-the-loop middleware | Provide human oversight of designated sensitive operations |
 | PostgreSQL | Provide relational integrity and transaction support |
 | Async SQLAlchemy | Support asynchronous database interactions |
 | JWT authentication | Authenticate users across API requests |
 | Backend authorization | Prevent the LLM from controlling access permissions |
-| Context injection | Provide tools with authenticated user identity and access role |
+| Runtime context injection | Provide tools with authenticated user identity and access role |
 | Pagination | Limit database retrieval and LLM context consumption |
+| Agent recursion limits | Control excessive agent execution |
 | Per-user AsyncIO locks | Prevent overlapping agent executions for the same user within a process |
 | InMemorySaver | Simplify checkpoint management during development |
 | Chat history storage | Preserve conversation history independently of in-memory checkpoints |
@@ -748,21 +855,47 @@ The approval interface allows users to review designated sensitive operations be
 
 ## Future Enhancements
 
-- Persistent PostgreSQL-backed LangGraph checkpoint storage.
-- Distributed execution locks using Redis.
+### Agent Optimization
+
 - Dynamic tool routing for optimized tool selection.
+- Duplicate tool call detection.
+- Automated agent evaluation.
+- Performance benchmarking.
+- Token usage and execution cost monitoring.
 - Streaming agent responses using Server-Sent Events (SSE).
+
+### Reliability and Scalability
+
+- Persistent PostgreSQL-backed checkpoint storage.
+- Distributed execution locks using Redis.
 - Pending approval recovery after page refresh.
 - Operation status reconciliation after network failures.
-- Structured application logging with automatic log rotation.
-- Comprehensive database audit trails.
 - Idempotency support for sensitive database modifications.
-- Automated agent evaluation and performance benchmarking.
-- Token usage, execution latency, and cost monitoring.
-- Docker-based containerization and deployment.
+- Improved conversation context management.
+
+### Security and Observability
+
+- Structured application logging.
+- Automatic log rotation.
+- Comprehensive database audit trails.
+- Execution latency monitoring.
+- Additional security hardening.
+
+### Deployment and Testing
+
+- Docker-based containerization.
 - CI/CD pipeline integration.
-- Automated unit and integration testing.
+- Automated unit testing.
+- Integration testing.
+- Agent evaluation test suites.
+- Production deployment configuration.
+
+### Business Functionality
+
 - Support for additional enterprise business domains.
+- Advanced employee and project management operations.
+- Analytics and reporting capabilities.
+- Integration with external enterprise systems.
 
 ---
 
@@ -783,15 +916,15 @@ The approval interface allows users to review designated sensitive operations be
 QueryPilot demonstrates the practical implementation of agentic AI within enterprise applications, with an emphasis on:
 
 - Secure AI-driven database interaction.
+- Natural language interfaces for non-technical users.
 - Controlled and reliable tool execution.
-- Stateful agent orchestration.
+- Stateful agent orchestration using LangChain.
 - Human oversight of sensitive operations.
 - Enterprise authentication and authorization.
 - Business rule enforcement.
 - Asynchronous database operations.
 - Concurrent user request management.
 - Full-stack application development.
-- Natural language interfaces for non-technical users.
 
 The architecture is designed to be extensible beyond employee management and can be adapted to additional enterprise business domains.
 
