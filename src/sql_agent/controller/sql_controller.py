@@ -1,17 +1,51 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from sql_agent.security.dependencies import get_current_user, require_role
-from sql_agent.schemas.schemes import ChatRequest
-from sql_agent.services.proto_agent import response   # ← adjust (your agent file)
+from sql_agent.services.proto_agent import (
+    response,
+    resume_response,
+)
 
-router = APIRouter(prefix="/sql", tags=["SQL Agent"])
+from sql_agent.schemas.schemes import (
+    ChatRequest,
+    ApprovalRequest,
+)
+
+from sql_agent.security.dependencies import get_current_user
+
+router = APIRouter(prefix="/chat", tags=["Chat"])
 
 
-@router.post("/chat")
-async def chat(request: ChatRequest, current_user: dict = Depends(require_role("employee", "manager"))):
-    result = await response(request.prompt, current_user["user_id"], current_user["access_role"])
+@router.post("/message")
+async def chat(
+    request: ChatRequest,
+    current_user=Depends(get_current_user),
+):
+    prompt = request.prompt.strip()
 
-    if result.get("error"):
-        raise HTTPException(status_code=500, detail=result["error"])
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty.")
+
+    print("current_user:" + str(current_user))
+
+    result = await response(
+        prompt=prompt,
+        user_id=current_user["user_id"],
+        access_role=current_user["access_role"],
+    )
+
+    return result
+
+
+@router.post("/approval")
+async def handle_approval(
+    request: ApprovalRequest,
+    current_user=Depends(get_current_user),
+):
+    result = await resume_response(
+        user_id=current_user["user_id"],
+        access_role=current_user["access_role"],
+        interrupt_id=request.interrupt_id,
+        decision=request.decision,
+    )
 
     return result

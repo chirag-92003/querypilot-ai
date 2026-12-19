@@ -1,47 +1,503 @@
 <div class="chat-page">
-    <header class="chat-header">
-        <app-navbar title="SQL Agent" />
-    </header>
+
+  <header class="chat-header">
+    <app-navbar title="SQL Agent" />
+  </header>
+
+  <main class="chat-main">
 
     <div class="messages" #messagesBox aria-live="polite">
-        @if (messages().length === 0) {
-        <p class="empty">Ask something like "show my details" or "list my team".</p>
-        }
 
-        @for (m of messages(); track $index) {
-        <div class="message" [class.user]="m.from === 'user'" [class.agent]="m.from === 'agent'"
-            [class.error]="m.error">
-            @if (m.steps?.length) {
-            <details class="steps">
-                <summary>{{ m.steps!.length }} agent step(s)</summary>
-                @for (s of m.steps; track $index) {
-                <div class="step">
-                    @if (s.type === 'tool_call') {
-                    <strong>🔧 Called {{ s.tool }}</strong>
-                    <pre>{{ s.args | json }}</pre>
-                    } @else {
-                    <strong>📄 Tool result</strong>
-                    <pre>{{ s.content }}</pre>
-                    }
-                </div>
-                }
-            </details>
+      <!-- Empty chat -->
+
+      @if (messages().length === 0) {
+
+        <div class="welcome">
+
+          <div class="welcome-icon">AI</div>
+
+          <h1>How can I help you?</h1>
+
+          <p>
+            Manage employees, explore departments,
+            view projects and perform database operations.
+          </p>
+
+          <div class="suggestions">
+
+            <button
+              type="button"
+              (click)="prompt.setValue('Show my details')">
+              Show my details
+            </button>
+
+            <button
+              type="button"
+              (click)="prompt.setValue('List available projects')">
+              List projects
+            </button>
+
+            <button
+              type="button"
+              (click)="prompt.setValue('List available departments')">
+              List departments
+            </button>
+
+            @if (role === 'manager') {
+
+              <button
+                type="button"
+                (click)="prompt.setValue('List my team')">
+                List my team
+              </button>
+
             }
-            <div class="text">{{ m.text }}</div>
+
+          </div>
+
         </div>
-        }
 
-        @if (loading()) {
-        <div class="message agent thinking">Thinking...</div>
-        }
+      }
+
+
+      <!-- Conversation -->
+
+      @for (m of messages(); track m.id) {
+
+        <div
+          class="message-row"
+          [class.user-row]="m.from === 'user'"
+          [class.agent-row]="m.from === 'agent'">
+
+          @if (m.from === 'agent') {
+            <div class="avatar agent-avatar">AI</div>
+          }
+
+          <div
+            class="message"
+            [class.user]="m.from === 'user'"
+            [class.agent]="m.from === 'agent'"
+            [class.error]="m.error">
+
+            @if (m.from === 'agent') {
+              <div class="message-label">SQL Agent</div>
+            }
+
+            <!-- Agent execution steps -->
+
+            @if (m.steps?.length) {
+
+              <details class="steps">
+
+                <summary>
+                  <span class="steps-icon">⚙</span>
+                  {{ m.steps!.length }} execution step(s)
+                </summary>
+
+                <div class="steps-content">
+
+                  @for (s of m.steps; track $index) {
+
+                    <div class="step">
+
+                      @if (s.type === 'tool_call') {
+
+                        <span class="step-label">
+                          Tool called
+                        </span>
+
+                        <strong>
+                          {{ formatToolName(s.tool) }}
+                        </strong>
+
+                        <pre>{{ s.args | json }}</pre>
+
+                      } @else if (
+                        s.type === 'approval_required' ||
+                        s.step === '__interrupt__'
+                      ) {
+
+                        <span class="step-label">
+                          Approval requested
+                        </span>
+
+                        <pre>{{ s.query || s.content || (s.args | json) }}</pre>
+
+                      } @else {
+
+                        <span class="step-label">
+                          Tool result
+                        </span>
+
+                        <pre>{{ s.content }}</pre>
+
+                      }
+
+                    </div>
+
+                  }
+
+                </div>
+
+              </details>
+
+            }
+
+
+            <!-- Message content -->
+
+            <div class="text">{{ m.text }}</div>
+
+
+            <!-- Approval card -->
+
+            @if (m.approval; as approval) {
+
+              <section
+                class="approval-card"
+                [class.approved]="approval.state === 'approved'"
+                [class.rejected]="approval.state === 'rejected'"
+                [class.unknown]="approval.state === 'unknown'">
+
+                <div class="approval-header">
+
+                  <div class="approval-icon">
+
+                    @switch (approval.state) {
+
+                      @case ('approved') {
+                        ✓
+                      }
+
+                      @case ('rejected') {
+                        ✕
+                      }
+
+                      @default {
+                        !
+                      }
+
+                    }
+
+                  </div>
+
+                  <div>
+
+                    <h3>
+
+                      @switch (approval.state) {
+
+                        @case ('pending') {
+                          Approval required
+                        }
+
+                        @case ('approved') {
+                          Operation approved
+                        }
+
+                        @case ('rejected') {
+                          Operation rejected
+                        }
+
+                        @case ('unknown') {
+                          Status unconfirmed
+                        }
+
+                      }
+
+                    </h3>
+
+                    <p>
+
+                      @switch (approval.state) {
+
+                        @case ('pending') {
+                          Review the operation before continuing.
+                        }
+
+                        @case ('approved') {
+                          Your approval was submitted.
+                        }
+
+                        @case ('rejected') {
+                          Your rejection was submitted.
+                        }
+
+                        @case ('unknown') {
+                          The operation status could not be confirmed.
+                        }
+
+                      }
+
+                    </p>
+
+                  </div>
+
+                </div>
+
+
+                <!-- Operation details -->
+
+                <div class="approval-body">
+
+                  <div class="operation-label">
+                    Requested operation
+                  </div>
+
+                  <div class="operation-name">
+                    {{ formatToolName(approval.tool) }}
+                  </div>
+
+                  @if (approval.query) {
+
+                    <div class="query-preview">
+
+                      <div class="query-header">
+                        <span>SQL QUERY</span>
+                        <span>PostgreSQL</span>
+                      </div>
+
+                      <pre>{{ approval.query }}</pre>
+
+                    </div>
+
+                  } @else if (approval.args) {
+
+                    <div class="query-preview">
+
+                      <div class="query-header">
+                        <span>OPERATION PARAMETERS</span>
+                      </div>
+
+                      <pre>{{ approval.args | json }}</pre>
+
+                    </div>
+
+                  } @else {
+
+                    <p class="approval-warning">
+                      Operation details are unavailable.
+                      Do not approve an operation you cannot verify.
+                    </p>
+
+                  }
+
+                </div>
+
+
+                <!-- Approval buttons -->
+
+                @if (approval.state === 'pending') {
+
+                  <div class="approval-warning">
+
+                    <span>ⓘ</span>
+
+                    Approving allows the backend to attempt
+                    the requested operation.
+
+                  </div>
+
+                  <div class="approval-actions">
+
+                    <button
+                      type="button"
+                      class="reject-btn"
+                      [disabled]="loading()"
+                      (click)="submitApproval(
+                        approval.interruptId,
+                        'reject'
+                      )">
+
+                      @if (
+                        loading() &&
+                        activeDecision() === 'reject'
+                      ) {
+                        Rejecting...
+                      } @else {
+                        ✕ Reject
+                      }
+
+                    </button>
+
+                    <button
+                      type="button"
+                      class="approve-btn"
+                      [disabled]="
+                        loading() ||
+                        (!approval.query && !approval.args)
+                      "
+                      (click)="submitApproval(
+                        approval.interruptId,
+                        'approve'
+                      )">
+
+                      @if (
+                        loading() &&
+                        activeDecision() === 'approve'
+                      ) {
+                        Approving...
+                      } @else {
+                        ✓ Approve
+                      }
+
+                    </button>
+
+                  </div>
+
+                } @else {
+
+                  <div class="approval-footer">
+
+                    @switch (approval.state) {
+
+                      @case ('approved') {
+                        Approval submitted
+                      }
+
+                      @case ('rejected') {
+                        Rejection submitted
+                      }
+
+                      @case ('unknown') {
+                        Verify the operation status before retrying.
+                      }
+
+                    }
+
+                  </div>
+
+                }
+
+              </section>
+
+            }
+
+          </div>
+
+          @if (m.from === 'user') {
+            <div class="avatar user-avatar">You</div>
+          }
+
+        </div>
+
+      }
+
+
+      <!-- Loading indicator -->
+
+      @if (loading()) {
+
+        <div class="message-row agent-row">
+
+          <div class="avatar agent-avatar">AI</div>
+
+          <div class="message agent thinking">
+
+            <div class="thinking-dots">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+
+            @switch (activeDecision()) {
+
+              @case ('approve') {
+                <span>Processing approved operation...</span>
+              }
+
+              @case ('reject') {
+                <span>Processing rejection...</span>
+              }
+
+              @default {
+                <span>Thinking...</span>
+              }
+
+            }
+
+          </div>
+
+        </div>
+
+      }
+
     </div>
 
-    <div class="input-bar">
-        <textarea [formControl]="prompt" (keydown)="onKeydown($event)" rows="2"
-            placeholder="Type your question... (Enter to send, Shift+Enter for new line)"
-            aria-label="Message"></textarea>
-        <button type="button" (click)="send()" [disabled]="loading() || !prompt.value.trim()">
-            Send
-        </button>
+  </main>
+
+
+  <!-- Chat input -->
+
+  <footer class="input-area">
+
+    @if (unresolvedApproval() && !loading()) {
+
+      <div class="pending-banner">
+
+        @if (pendingApproval()) {
+
+          <span>🔒</span>
+          Resolve the pending approval to continue.
+
+        } @else {
+
+          <span>⚠</span>
+          The previous operation status must be verified
+          before continuing.
+
+        }
+
+      </div>
+
+    }
+
+    <div
+      class="input-bar"
+      [class.input-disabled]="inputBlocked()">
+
+      <textarea
+        [formControl]="prompt"
+        (keydown)="onKeydown($event)"
+        rows="2"
+        [placeholder]="
+          unresolvedApproval()
+            ? 'Resolve the pending operation first...'
+            : 'Ask anything about employees, projects or departments...'
+        "
+        aria-label="Message">
+      </textarea>
+
+      <button
+        type="button"
+        class="send-btn"
+        (click)="send()"
+        [disabled]="inputBlocked() || !prompt.value.trim()"
+        aria-label="Send message">
+
+        <svg
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+
+          <path d="M22 2L7 17"></path>
+          <path d="M22 2L15 22L7 17L2 9L22 2Z"></path>
+
+        </svg>
+
+      </button>
+
     </div>
+
+    <div class="input-hint">
+      Enter to send · Shift + Enter for a new line
+    </div>
+
+  </footer>
+
 </div>

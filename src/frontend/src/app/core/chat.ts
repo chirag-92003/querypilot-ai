@@ -1,27 +1,64 @@
-import { Service, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_URL } from './api.config';
 
+export type ApprovalDecision = 'approve' | 'reject';
+
+export type ChatStatus =
+  | 'completed'
+  | 'approval_required'
+  | 'error';
+
 export interface AgentStep {
-  step: string;                                   // 'model' | 'tools'
-  type: 'tool_call' | 'tool_result' | 'message';
-  tool?: string;                                  // only for tool_call
-  args?: Record<string, unknown>;                 // only for tool_call
-  content?: string;                               // tool_result / message
+  step: string;
+  type: 'tool_call' | 'tool_result' | 'message' | 'approval_required';
+  tool?: string;
+  args?: Record<string, unknown>;
+  content?: string;
+  query?: string;
+  interrupt_id?: string;
 }
 
 export interface ChatResponse {
+  status: ChatStatus;
   steps: AgentStep[];
   response: string | null;
+  interrupt_id?: string | null;
+  error?: string | null;
 }
 
-@Service()
+export interface ApprovalRequest {
+  interrupt_id: string;
+  decision: ApprovalDecision;
+}
+
+@Injectable({
+  providedIn: 'root',
+})
 export class Chat {
   private readonly http = inject(HttpClient);
 
-  // Token is added by the interceptor (step 4) — not here
   send(prompt: string): Observable<ChatResponse> {
-    return this.http.post<ChatResponse>(`${API_URL}/sql/chat`, { prompt });
+    return this.http.post<ChatResponse>(
+      `${API_URL}/chat/message`,
+      { prompt }
+    );
+  }
+
+  resume(
+    interruptId: string,
+    decision: ApprovalDecision
+  ): Observable<ChatResponse> {
+
+    const body: ApprovalRequest = {
+      interrupt_id: interruptId,
+      decision,
+    };
+
+    return this.http.post<ChatResponse>(
+      `${API_URL}/chat/approval`,
+      body
+    );
   }
 }

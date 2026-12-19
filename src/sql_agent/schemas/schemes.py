@@ -21,12 +21,18 @@ class ChatRequest(BaseModel):
     prompt: str = Field(min_length=1)
 
 
+class ApprovalRequest(BaseModel):
+    interrupt_id: str = Field(min_length=1)
+    decision: Literal["approve", "reject"]
+
 
 class UpdateRoleRequest(BaseModel):
     access_role: Literal["employee", "manager", "admin"]
 
+
 class UpdateJobRoleForManager(BaseModel):
-    job_role : str
+    job_role: str
+
 
 class AdminUserRow(BaseModel):
     id: int

@@ -10,15 +10,19 @@ from sql_agent.schemas.schemes import RegisterRequest, UserResponse
 router = APIRouter(tags=["Auth"])
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
+)
 async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db)):
     email = request.email.strip().lower()
 
-    existing_user = await db.scalars(select(User).where(func.lower(User.email) == email))
+    existing_user = await db.scalars(
+        select(User).where(func.lower(User.email) == email)
+    )
 
     if existing_user.one_or_none():
         raise HTTPException(status_code=400, detail="Email already registered")
-    
+
         # /register
     new_user = User(
         name=request.name.strip(),
@@ -26,21 +30,23 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
         password=await hash_password(request.password),
     )
 
-    print(request.password)
-
     try:
         db.add(new_user)
         await db.flush()
 
-        employee = await db.scalar(select(Employee).where(func.lower(Employee.email) == email))
+        employee = await db.scalar(
+            select(Employee).where(func.lower(Employee.email) == email)
+        )
 
         if employee is None:
-            db.add(Employee(
-                name=new_user.name,
-                email=email,
-                role="Not assigned",
-                user_id=new_user.id
-            ))
+            db.add(
+                Employee(
+                    name=new_user.name,
+                    email=email,
+                    role="Not assigned",
+                    user_id=new_user.id,
+                )
+            )
         elif employee.user_id is None:
             employee.user_id = new_user.id
 
@@ -54,21 +60,22 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
 
 
 @router.post("/login")
-async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
+async def login(
+    form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)
+):
     email = form_data.username.strip().lower()
 
     user = await db.scalar(select(User).where(func.lower(User.email) == email))
 
-    print("password:" + form_data.password)
-
-    pwd_not_ok = user is None or not await verify_password(form_data.password, user.password)
-    # print(pwd_ok)
+    pwd_not_ok = user is None or not await verify_password(
+        form_data.password, user.password
+    )
 
     if pwd_not_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
-            headers={"WWW-Authenticate": "Bearer"}
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     token = create_token(user.id, user.access_role)
